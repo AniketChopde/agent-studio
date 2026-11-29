@@ -87,6 +87,30 @@ export const ToolsTab: React.FC<ToolsTabProps> = ({ agentId }) => {
     }
   };
 
+  const handleEnableBuiltin = async (builtinName: string, builtinDesc: string) => {
+    const token = getAuthToken();
+    try {
+      const res = await fetch(`${API_BASE}/agents/${agentId}/tools`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          name: builtinName,
+          kind: "builtin",
+          description: builtinDesc,
+          config: { description: builtinDesc },
+        }),
+      });
+      if (res.ok) {
+        fetchTools();
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
   const handleDeleteTool = async (toolId: string) => {
     if (!confirm("Are you sure you want to delete this tool?")) return;
     const token = getAuthToken();
@@ -136,6 +160,34 @@ export const ToolsTab: React.FC<ToolsTabProps> = ({ agentId }) => {
           <Plus className="w-3.5 h-3.5" />
           <span>Add Tool</span>
         </button>
+      </div>
+
+      {/* Built-in Capabilities */}
+      <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2.5">
+        <div className="text-xs font-semibold text-slate-800">Built-in Capabilities (1-Click Add)</div>
+        <div className="flex flex-wrap gap-2">
+          {[
+            { name: "web_fetch_page", desc: "Compliant public web scraper (robots.txt + SSRF guard)" },
+            { name: "sales_suite", desc: "Sales CRM tools (research, score, draft, approve, KPIs, CSV)" },
+            { name: "code_interpreter", desc: "Sandboxed Python execution" },
+          ].map((b) => {
+            const added = tools.some((t) => t.name === b.name);
+            return (
+              <button
+                key={b.name}
+                disabled={added}
+                onClick={() => handleEnableBuiltin(b.name, b.desc)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${
+                  added
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200 cursor-default"
+                    : "bg-white hover:bg-sky-50 text-slate-700 border-slate-200 hover:border-sky-300"
+                }`}
+              >
+                {added ? `✓ ${b.name}` : `+ ${b.name}`}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div className="space-y-2">

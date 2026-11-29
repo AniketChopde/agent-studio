@@ -10,6 +10,7 @@ from app.db.models import Agent, Tool
 from app.core.crypto import encrypt_secret, decrypt_secret
 from app.api.deps import get_current_admin
 from app.runtime.tools.http_tool import safe_http_request
+from app.runtime.factory import agent_factory
 
 router = APIRouter(prefix="/agents/{agent_id}/tools", tags=["tools"], dependencies=[Depends(get_current_admin)])
 
@@ -70,6 +71,7 @@ async def create_tool(agent_id: str, req: ToolCreateRequest, db: AsyncSession = 
     db.add(tool)
     await db.commit()
     await db.refresh(tool)
+    agent_factory.invalidate(f"draft_{agent_id}")
 
     return ToolResponse(
         id=tool.id,
@@ -88,6 +90,7 @@ async def delete_tool(agent_id: str, tool_id: str, db: AsyncSession = Depends(ge
         raise HTTPException(status_code=404, detail="Tool not found")
     await db.delete(tool)
     await db.commit()
+    agent_factory.invalidate(f"draft_{agent_id}")
     return None
 
 # Tool test endpoint
