@@ -1,0 +1,26 @@
+@import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+
+:root {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color-scheme: light;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+.react-flow {
+  --xy-background-color: #ffffff;
+  --xy-background-color-default: #ffffff;
+  --xy-controls-button-background-color-default: #ffffff;
+  --xy-controls-button-background-color-hover-default: #f8fafc;
+  --xy-controls-button-color-default: #334155;
+  --xy-controls-button-border-color-default: #e2e8f0;
+  --xy-minimap-background-color-default: #f8fafc;
+  background-color: #ffffff !important;
+  color-scheme: light !important;
+}
