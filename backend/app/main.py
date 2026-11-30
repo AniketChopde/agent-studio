@@ -22,6 +22,7 @@ from app.api.flows import router as flows_router
 from app.api.approvals import router as approvals_router
 from app.api.conversations import router as conversations_router
 from app.api.sales import router as sales_router
+from app.api.voice import router as voice_router
 from app.services.scheduler import start_scheduler, stop_scheduler, get_scheduler_status
 
 setup_logging()
@@ -94,6 +95,7 @@ app.include_router(approvals_router, prefix="/api")
 app.include_router(conversations_router)
 app.include_router(publish_router)
 app.include_router(sales_router, prefix="/api")
+app.include_router(voice_router)
 
 @app.get("/health")
 async def health():

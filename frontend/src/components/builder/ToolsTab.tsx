@@ -105,6 +105,7 @@ export const ToolsTab: React.FC<ToolsTabProps> = ({ agentId }) => {
       });
       if (res.ok) {
         fetchTools();
+        window.dispatchEvent(new CustomEvent("agent-tools-updated", { detail: { agentId } }));
       }
     } catch (e) {
       console.error(e);
@@ -169,6 +170,10 @@ export const ToolsTab: React.FC<ToolsTabProps> = ({ agentId }) => {
           {[
             { name: "web_fetch_page", desc: "Compliant public web scraper (robots.txt + SSRF guard)" },
             { name: "sales_suite", desc: "Sales CRM tools (research, score, draft, approve, KPIs, CSV)" },
+            { name: "appointment_booking", desc: "Check availability, book, list, and cancel appointments" },
+            { name: "ticket_resolution", desc: "Create, lookup, and resolve support tickets" },
+            { name: "internet_search", desc: "Search live web & latest news (internet_search, search_news)" },
+            { name: "voice_support", desc: "Deepgram Voice communication (STT -> LLM -> TTS)" },
             { name: "code_interpreter", desc: "Sandboxed Python execution" },
           ].map((b) => {
             const added = tools.some((t) => t.name === b.name);

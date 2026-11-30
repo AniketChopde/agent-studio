@@ -21,6 +21,7 @@ async def get_checkpointer():
                 conninfo=settings.checkpoint_dsn,
                 max_size=10,
                 open=False,
+                check=AsyncConnectionPool.check_connection,
                 kwargs={"autocommit": True},
             )
             await _pool.open()
@@ -50,7 +51,7 @@ class AgentFactory:
 
         llm = provider.get_chat_model(model_name, temperature=config.model.temperature)
 
-        # Assemble tools from registry (knowledge + database tools)
+        # Assemble tools from registry (knowledge + database tools + attached sub-agents)
         tools: List[Any] = []
         if agent_id:
             tools = await load_tools_for_agent(
@@ -59,6 +60,11 @@ class AgentFactory:
                 top_k=config.knowledge.top_k,
                 max_output_chars=config.limits.max_output_chars,
             )
+        if config.sub_agents:
+            from app.runtime.subagents import load_subagent_tools
+            from app.runtime.tools.safe_wrapper import wrap_tool_safely
+            sub_tools = await load_subagent_tools(config.sub_agents, parent_agent_id=agent_id)
+            tools.extend([wrap_tool_safely(st, max_output_chars=config.limits.max_output_chars) for st in sub_tools])
 
         system_prompt = (
             f"{config.instructions}\n\n"

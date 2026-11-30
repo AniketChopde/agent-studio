@@ -9,8 +9,17 @@ interface SubAgentsTabProps {
   onChange: (updated: AgentConfig) => void;
 }
 
-export const SubAgentsTab: React.FC<SubAgentsTabProps> = ({ agent, config: _config, allAgents, onChange: _onChange }) => {
+export const SubAgentsTab: React.FC<SubAgentsTabProps> = ({ agent, config, allAgents, onChange }) => {
   const publishedAgents = allAgents.filter((a) => a.id !== agent.id && a.published_version_id);
+  const attachedIds = new Set((config.sub_agents || []).map((s) => s.sub_agent_id));
+
+  const toggleSubAgent = (subId: string) => {
+    const current = config.sub_agents || [];
+    const next = attachedIds.has(subId)
+      ? current.filter((s) => s.sub_agent_id !== subId)
+      : [...current, { sub_agent_id: subId, version_no: null }];
+    onChange({ ...config, sub_agents: next });
+  };
 
   return (
     <div className="space-y-6 max-w-3xl">
@@ -42,9 +51,21 @@ export const SubAgentsTab: React.FC<SubAgentsTabProps> = ({ agent, config: _conf
                   <div className="text-[10px] text-slate-400">slug: {pa.slug}</div>
                 </div>
               </div>
-              <span className="text-[10px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full font-medium">
-                Published
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full font-medium">
+                  Published
+                </span>
+                <button
+                  onClick={() => toggleSubAgent(pa.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${
+                    attachedIds.has(pa.id)
+                      ? "bg-sky-600 text-white border-sky-600 hover:bg-sky-700"
+                      : "bg-white text-slate-700 border-slate-200 hover:border-sky-300 hover:bg-sky-50"
+                  }`}
+                >
+                  {attachedIds.has(pa.id) ? "✓ Attached" : "+ Attach"}
+                </button>
+              </div>
             </div>
           ))
         )}

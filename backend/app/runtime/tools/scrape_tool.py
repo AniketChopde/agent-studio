@@ -136,7 +136,7 @@ async def _is_allowed_by_robots(url: str) -> bool:
             "GET",
             robots_url,
             headers={"User-Agent": USER_AGENT},
-            timeout=5.0,
+            timeout=3.0,
         )
         if status == 200 and body:
             rp.parse(body.splitlines())
@@ -208,7 +208,7 @@ async def web_fetch_page(
                 "GET",
                 url,
                 headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml"},
-                timeout=10.0,
+                timeout=6.0,
             )
             if status_code == 404:
                 return {"status": "not_found", "http_status": 404, "url": url, "message": "Page returned 404 Not Found."}

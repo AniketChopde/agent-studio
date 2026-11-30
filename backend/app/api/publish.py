@@ -275,6 +275,11 @@ async def get_public_agent_meta(slug: str, db: AsyncSession = Depends(get_db)):
         welcome = agent.draft_config.get("welcome_message", welcome)
         starters = agent.draft_config.get("starters", starters)
 
+    from app.db.models import Tool
+    voice_tool = await db.scalar(
+        select(Tool).where(Tool.agent_id == agent.id, Tool.name == "voice_support")
+    )
+
     return {
         "slug": agent.slug,
         "name": agent.name,
@@ -282,4 +287,5 @@ async def get_public_agent_meta(slug: str, db: AsyncSession = Depends(get_db)):
         "welcome_message": welcome,
         "starters": starters,
         "is_published": bool(agent.published_version_id),
+        "voice_enabled": voice_tool is not None,
     }

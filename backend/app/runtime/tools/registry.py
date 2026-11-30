@@ -10,6 +10,8 @@ from app.runtime.tools.code_tool import build_code_interpreter_tool
 from app.runtime.tools.knowledge_tool import create_knowledge_tool
 from app.runtime.tools.scrape_tool import build_web_fetch_tool
 from app.runtime.tools.sales_tools import build_sales_tools
+from app.runtime.tools.domain_tools import build_appointment_tools, build_ticket_tools
+from app.runtime.tools.search_tool import build_internet_search_tools
 from app.runtime.tools.safe_wrapper import wrap_tool_safely
 
 logger = logging.getLogger("agent_studio.registry")
@@ -53,6 +55,19 @@ async def load_tools_for_agent(agent_id: str, knowledge_enabled: bool = False, t
 
                 elif t.kind == "builtin" and t.name == "sales_suite":
                     tools.extend(build_sales_tools())
+
+                elif t.kind == "builtin" and t.name == "appointment_booking":
+                    tools.extend(build_appointment_tools(agent_id=agent_id))
+
+                elif t.kind == "builtin" and t.name == "ticket_resolution":
+                    tools.extend(build_ticket_tools(agent_id=agent_id))
+
+                elif t.kind == "builtin" and t.name == "internet_search":
+                    tools.extend(build_internet_search_tools())
+
+                elif t.kind == "builtin" and t.name == "voice_support":
+                    # Voice support enables STT->LLM->TTS in the chat UI; no extra LLM tool needed
+                    pass
 
                 elif t.kind == "builtin":
                     sales_map = {st.name: st for st in build_sales_tools()}

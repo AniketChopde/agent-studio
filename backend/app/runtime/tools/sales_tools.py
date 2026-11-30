@@ -1,3 +1,4 @@
+import asyncio
 import csv
 import io
 import json
@@ -35,8 +36,15 @@ async def company_research_impl(domain: str) -> Dict[str, Any]:
     hiring: List[str] = []
     tech: List[str] = []
 
-    for url in pages:
-        res = await web_fetch_page(url, rate_limit_s=0.0)
+    responses = await asyncio.gather(
+        *(web_fetch_page(u, rate_limit_s=0.0) for u in pages),
+        return_exceptions=True,
+    )
+
+    for url, res in zip(pages, responses):
+        if isinstance(res, Exception):
+            blocked_or_errors.append({"url": url, "status": "error", "detail": str(res)})
+            continue
         status = res.get("status")
         if status == "ok":
             sources.append(url)

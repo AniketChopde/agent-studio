@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useParams } from "react-router-dom";
 import { fetchEventSource } from "@microsoft/fetch-event-source";
-import { Bot, Send, RotateCcw, Loader2, AlertCircle, Sparkles } from "lucide-react";
+import { Bot, Send, RotateCcw, Loader2, AlertCircle, Sparkles, Mic, Square, Volume2, VolumeX } from "lucide-react";
 import { FormattedMessage } from "../components/chat/FormattedMessage";
 import { BACKEND_URL } from "../api/client";
 
@@ -12,6 +12,7 @@ interface PublicAgentMeta {
   welcome_message: string;
   starters: string[];
   is_published: boolean;
+  voice_enabled?: boolean;
 }
 
 interface ChatMessage {
@@ -33,9 +34,13 @@ export const PublicAgentChatPage: React.FC = () => {
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [autoSpeak, setAutoSpeak] = useState(true);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
 
   useEffect(() => {
     if (!slug) return;
@@ -122,6 +127,23 @@ export const PublicAgentChatPage: React.FC = () => {
             } else if (msg.event === "done") {
               setIsStreaming(false);
               ctrl.abort();
+              if (meta?.voice_enabled && autoSpeak && fullText.trim()) {
+                fetch(`${API_BASE}/v1/voice/tts`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ text: fullText.slice(0, 2000) }),
+                })
+                  .then((r) => (r.ok ? r.blob() : null))
+                  .then((blob) => {
+                    if (blob) {
+                      const url = URL.createObjectURL(blob);
+                      const audio = new Audio(url);
+                      audio.onended = () => URL.revokeObjectURL(url);
+                      audio.play().catch(() => {});
+                    }
+                  })
+                  .catch(() => {});
+              }
             } else if (msg.event === "error") {
               setChatError(data.message || "An error occurred during execution.");
               setIsStreaming(false);
@@ -145,6 +167,49 @@ export const PublicAgentChatPage: React.FC = () => {
         setChatError(err?.message || "Connection failed");
       }
       setIsStreaming(false);
+    }
+  };
+
+  const handleToggleRecording = async () => {
+    if (isRecording && mediaRecorderRef.current) {
+      mediaRecorderRef.current.stop();
+      setIsRecording(false);
+      return;
+    }
+    setChatError(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      audioChunksRef.current = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) audioChunksRef.current.push(e.data);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
+        const form = new FormData();
+        form.append("audio", blob, "speech.webm");
+        try {
+          const res = await fetch(`${API_BASE}/v1/voice/stt`, { method: "POST", body: form });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || "Deepgram STT failed");
+          }
+          const data = await res.json();
+          if (data.transcript) {
+            handleSend(data.transcript);
+          } else {
+            setChatError("No speech detected. Please try again.");
+          }
+        } catch (err: any) {
+          setChatError(err?.message || "Voice transcription failed");
+        }
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setIsRecording(true);
+    } catch (err: any) {
+      setChatError(err?.message || "Microphone permission denied");
     }
   };
 
@@ -204,13 +269,28 @@ export const PublicAgentChatPage: React.FC = () => {
           </div>
         </div>
 
-        <button
-          onClick={handleReset}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg border border-slate-200 transition"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">New Chat</span>
-        </button>
+        <div className="flex items-center gap-2">
+          {meta.voice_enabled && (
+            <button
+              onClick={() => setAutoSpeak((v) => !v)}
+              className={`p-1.5 rounded-lg border transition ${
+                autoSpeak
+                  ? "bg-sky-50 text-sky-600 border-sky-200"
+                  : "bg-white text-slate-400 border-slate-200 hover:text-slate-600"
+              }`}
+              title={autoSpeak ? "Voice TTS On" : "Voice TTS Muted"}
+            >
+              {autoSpeak ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            </button>
+          )}
+          <button
+            onClick={handleReset}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg border border-slate-200 transition"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">New Chat</span>
+          </button>
+        </div>
       </header>
 
       {/* Messages Area */}
@@ -293,10 +373,25 @@ export const PublicAgentChatPage: React.FC = () => {
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder={`Message ${meta.name}...`}
-            disabled={isStreaming}
+            placeholder={isRecording ? "Listening (click stop)..." : `Message ${meta.name}...`}
+            disabled={isStreaming || isRecording}
             className="flex-1 px-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500 disabled:opacity-60"
           />
+          {meta.voice_enabled && (
+            <button
+              type="button"
+              onClick={handleToggleRecording}
+              disabled={isStreaming}
+              title={isRecording ? "Stop recording & send" : "Speak (Deepgram STT -> LLM -> TTS)"}
+              className={`p-2.5 rounded-xl text-white transition ${
+                isRecording
+                  ? "bg-rose-600 hover:bg-rose-700 animate-pulse"
+                  : "bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-200"
+              }`}
+            >
+              {isRecording ? <Square className="w-4.5 h-4.5" /> : <Mic className="w-4.5 h-4.5" />}
+            </button>
+          )}
           <button
             type="submit"
             disabled={!input.trim() || isStreaming}

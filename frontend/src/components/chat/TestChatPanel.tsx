@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
-import { Send, Bot, RotateCcw, AlertCircle, Maximize2, Minimize2, GripVertical } from "lucide-react";
+import { Send, Bot, RotateCcw, AlertCircle, Maximize2, Minimize2, GripVertical, Mic, Square, Volume2, VolumeX } from "lucide-react";
 import { fetchEventSource } from "@microsoft/fetch-event-source";
-import { getAuthToken, API_BASE } from "../../api/client";
+import { getAuthToken, API_BASE, BACKEND_URL } from "../../api/client";
 import type { AgentConfig, ChatMessage } from "../../types/agent";
 import { TracePanel } from "./TracePanel";
 import { FormattedMessage } from "./FormattedMessage";
@@ -20,8 +20,59 @@ export const TestChatPanel: React.FC<TestChatPanelProps> = ({ agentId, config, i
   const [error, setError] = useState<string | null>(null);
   const [panelWidth, setPanelWidth] = useState<number>(360);
   const [isResizing, setIsResizing] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [autoSpeak, setAutoSpeak] = useState(true);
   const abortCtrlRef = useRef<AbortController | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const checkVoice = async () => {
+      try {
+        const token = getAuthToken();
+        const res = await fetch(`${API_BASE}/agents/${agentId}/tools`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) {
+          const list = await res.json();
+          setVoiceEnabled(Array.isArray(list) && list.some((t: any) => t.name === "voice_support"));
+        }
+      } catch {
+        // ignore
+      }
+    };
+    checkVoice();
+    const onToolsUpdated = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (!detail?.agentId || detail.agentId === agentId) {
+        checkVoice();
+      }
+    };
+    window.addEventListener("agent-tools-updated", onToolsUpdated);
+    return () => window.removeEventListener("agent-tools-updated", onToolsUpdated);
+  }, [agentId]);
+
+  const speakText = useCallback(async (text: string) => {
+    if (!voiceEnabled || !autoSpeak || !text.trim()) return;
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/voice/tts`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: text.slice(0, 2000) }),
+      });
+      if (res.ok) {
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        audio.onended = () => URL.revokeObjectURL(url);
+        await audio.play();
+      }
+    } catch {
+      // ignore playback errors
+    }
+  }, [voiceEnabled, autoSpeak]);
 
   const startResizing = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
@@ -92,6 +143,7 @@ export const TestChatPanel: React.FC<TestChatPanelProps> = ({ agentId, config, i
           conversation_id: conversationId,
         }),
         signal: abortController.signal,
+        openWhenHidden: true,
         onopen: async (res) => {
           if (!res.ok) {
             throw new Error(`SSE failed with status: ${res.status}`);
@@ -120,8 +172,13 @@ export const TestChatPanel: React.FC<TestChatPanelProps> = ({ agentId, config, i
                     : m
                 )
               );
+              speakText(fullText);
+              setIsStreaming(false);
+              abortController.abort();
             } else if (msg.event === "error") {
               setError(data.message || "An execution error occurred");
+              setIsStreaming(false);
+              abortController.abort();
             }
           } catch (e) {
             console.error("Failed to parse event message:", e);
@@ -142,6 +199,52 @@ export const TestChatPanel: React.FC<TestChatPanelProps> = ({ agentId, config, i
         setError(err.message || "Connection failed");
       }
       setIsStreaming(false);
+    }
+  };
+
+  const handleToggleRecording = async () => {
+    if (isRecording && mediaRecorderRef.current) {
+      mediaRecorderRef.current.stop();
+      setIsRecording(false);
+      return;
+    }
+    setError(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      audioChunksRef.current = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) audioChunksRef.current.push(e.data);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
+        const form = new FormData();
+        form.append("audio", blob, "speech.webm");
+        try {
+          const res = await fetch(`${BACKEND_URL}/api/voice/stt`, {
+            method: "POST",
+            body: form,
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || "Deepgram STT failed");
+          }
+          const data = await res.json();
+          if (data.transcript) {
+            handleSend(data.transcript);
+          } else {
+            setError("No speech detected. Please try again.");
+          }
+        } catch (err: any) {
+          setError(err.message || "Voice transcription failed");
+        }
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setIsRecording(true);
+    } catch (err: any) {
+      setError(err.message || "Microphone permission denied");
     }
   };
 
@@ -173,6 +276,17 @@ export const TestChatPanel: React.FC<TestChatPanelProps> = ({ agentId, config, i
           )}
         </div>
         <div className="flex items-center gap-1">
+          {voiceEnabled && (
+            <button
+              onClick={() => setAutoSpeak((v) => !v)}
+              className={`p-1 rounded transition ${
+                autoSpeak ? "text-sky-600 bg-sky-50" : "text-slate-400 hover:bg-slate-100"
+              }`}
+              title={autoSpeak ? "Voice TTS On (click to mute)" : "Voice TTS Muted"}
+            >
+              {autoSpeak ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+            </button>
+          )}
           <button
             onClick={() => setPanelWidth((w) => (w > 460 ? 360 : 560))}
             className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded transition"
@@ -271,10 +385,25 @@ export const TestChatPanel: React.FC<TestChatPanelProps> = ({ agentId, config, i
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            disabled={isStreaming}
-            placeholder="Type a test message..."
+            disabled={isStreaming || isRecording}
+            placeholder={isRecording ? "Listening (click stop)..." : "Type a test message..."}
             className="flex-1 text-xs border border-slate-200 rounded-lg p-2 focus:ring-2 focus:ring-sky-500 outline-none disabled:bg-slate-50"
           />
+          {voiceEnabled && (
+            <button
+              type="button"
+              onClick={handleToggleRecording}
+              disabled={isStreaming}
+              title={isRecording ? "Stop recording & send" : "Speak (Deepgram STT -> LLM -> TTS)"}
+              className={`p-2 rounded-lg transition text-white ${
+                isRecording
+                  ? "bg-rose-600 hover:bg-rose-700 animate-pulse"
+                  : "bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-200"
+              }`}
+            >
+              {isRecording ? <Square className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+            </button>
+          )}
           <button
             type="submit"
             disabled={!input.trim() || isStreaming}

@@ -54,8 +54,8 @@ class GeminiProvider(LLMProvider):
             model=model,
             temperature=temperature,
             google_api_key=settings.GEMINI_API_KEY or "dummy_key",
-            max_retries=4,
-            timeout=60,
+            max_retries=2,
+            timeout=25,
         )
 
     def get_embeddings(self, task: str = "RETRIEVAL_DOCUMENT") -> Embeddings:

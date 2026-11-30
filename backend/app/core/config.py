@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     GEMINI_FAST_MODEL: str = "gemini-3.8-flash"
     GEMINI_PRO_MODEL: str = "gemini-3.1-pro-preview"
+    DEEPGRAM_API_KEY: str = ""
+    SERPAPI_API_KEY: str = ""
 
     # Decoupled Embedding Settings (System-wide, independent of chat provider)
     EMBED_PROVIDER: str = "gemini"

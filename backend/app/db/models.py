@@ -272,3 +272,32 @@ class Target(Base):
     period = Column(String(64), unique=True, nullable=False, index=True)
     revenue_target = Column(Float, nullable=False)
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class Appointment(Base):
+    __tablename__ = "appointments"
+
+    id = Column(String(36), primary_key=True, default=gen_uuid)
+    agent_id = Column(String(36), nullable=True, index=True)
+    customer_name = Column(String(255), nullable=False)
+    customer_email = Column(String(255), nullable=True)
+    date_str = Column(String(32), nullable=False, index=True)  # YYYY-MM-DD
+    time_slot = Column(String(32), nullable=False)  # e.g. 10:00 AM
+    topic = Column(String(255), nullable=True)
+    status = Column(String(32), default="confirmed", nullable=False)  # confirmed, cancelled
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class SupportTicket(Base):
+    __tablename__ = "support_tickets"
+
+    id = Column(String(36), primary_key=True, default=gen_uuid)
+    ticket_code = Column(String(32), unique=True, nullable=False, index=True)
+    agent_id = Column(String(36), nullable=True, index=True)
+    customer_name = Column(String(255), nullable=True)
+    title = Column(String(255), nullable=False)
+    description = Column(Text, nullable=False)
+    priority = Column(String(16), default="medium", nullable=False)  # low, medium, high
+    status = Column(String(32), default="open", nullable=False)  # open, in_progress, resolved
+    resolution_note = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)

@@ -172,8 +172,8 @@ async def execute_chat_turn(
                     err_text = str(stream_err)
                     is_transient = any(
                         marker in err_text
-                        for marker in ("Server disconnected", "429", "RESOURCE_EXHAUSTED", "503", "UNAVAILABLE", "502", "504")
-                    ) or type(stream_err).__name__ in ("RemoteProtocolError", "ReadTimeout", "ConnectTimeout")
+                        for marker in ("Server disconnected", "429", "RESOURCE_EXHAUSTED", "503", "UNAVAILABLE", "502", "504", "timed out")
+                    ) or type(stream_err).__name__ in ("RemoteProtocolError", "ReadTimeout", "ConnectTimeout", "TimeoutError")
                     if attempt < 2 and is_transient and not full_response_text:
                         delay = backoff_delays[attempt]
                         logger.warning(f"Transient upstream error ({err_text}); retrying in {delay}s (attempt {attempt + 1}/2)...")
